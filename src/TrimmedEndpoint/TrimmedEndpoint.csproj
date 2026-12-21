@@ -19,7 +19,7 @@
   <ItemGroup>
     <!-- Temporary -->
     <PackageReference Include="NServiceBus" Version="10.3.0-alpha.4" />
-    <ProjectReference Include="..\NServiceBus.Encryption.MessageProperty\NServiceBus.Encryption.MessageProperty.csproj" />
+    <ProjectReference Include="..\MessageProperty\NServiceBus.Encryption.MessageProperty.csproj" />
   </ItemGroup>
 
   <ItemGroup>
