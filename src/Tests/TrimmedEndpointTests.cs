@@ -17,17 +17,12 @@ public class TrimmedEndpointTests
     [CancelAfter(600_000)]
     public async Task Scanner_disabled_endpoint_publishes_trimmed_and_processes_a_message(CancellationToken cancellationToken = default)
     {
-        var sampleProject = Path.GetFullPath(Path.Combine(
-            TestContext.CurrentContext.TestDirectory,
-            "..", "..", "..", "..",
-            "TrimmedEndpoint",
-            "TrimmedEndpoint.csproj"));
-
-        var publishOutput = Path.Combine(Path.GetTempPath(), "nservicebus-trimmed-tests", Guid.NewGuid().ToString("N"));
+        var artifacts = Directory.CreateTempSubdirectory("nsb-trimmed-").FullName;
+        var publishOutput = Path.Combine(artifacts, "published");
         try
         {
             var publishResult = await RunProcess("dotnet",
-                $"publish \"{sampleProject}\" -c Release -p:TreatWarningsAsErrors=false -o \"{publishOutput}\" --nologo",
+                $"publish \"{SampleProject}\" -c Release --artifacts-path \"{artifacts}\" -p:GeneratePackageOnBuild=false -p:TreatWarningsAsErrors=false -o \"{publishOutput}\" --nologo",
                 cancellationToken);
 
             Assert.That(publishResult.ExitCode, Is.Zero, $"Publish failed:{Environment.NewLine}{publishResult.Output}");
@@ -47,14 +42,7 @@ public class TrimmedEndpointTests
         }
         finally
         {
-            try
-            {
-                Directory.Delete(publishOutput, recursive: true);
-            }
-            catch
-            {
-                // best-effort cleanup
-            }
+            DeleteArtifacts(artifacts);
         }
     }
 
@@ -70,18 +58,13 @@ public class TrimmedEndpointTests
             return;
         }
 
-        var sampleProject = Path.GetFullPath(Path.Combine(
-            TestContext.CurrentContext.TestDirectory,
-            "..", "..", "..", "..",
-            "TrimmedEndpoint",
-            "TrimmedEndpoint.csproj"));
-
-        var publishOutput = Path.Combine(Path.GetTempPath(), "nservicebus-aot-tests", Guid.NewGuid().ToString("N"));
+        var artifacts = Directory.CreateTempSubdirectory("nsb-aot-").FullName;
+        var publishOutput = Path.Combine(artifacts, "published");
         try
         {
             // FindConsumerWarnings needs local paths, but ContinuousIntegrationBuild maps the PDB paths that ILLink and ILC report to /_/.
             var publishResult = await RunProcess("dotnet",
-                $"publish \"{sampleProject}\" -c Release -p:RunAotValidation=true -p:TreatWarningsAsErrors=false -p:ContinuousIntegrationBuild=false -r {runtimeIdentifier} -o \"{publishOutput}\" --nologo",
+                $"publish \"{SampleProject}\" -c Release --artifacts-path \"{artifacts}\" -p:GeneratePackageOnBuild=false -p:RunAotValidation=true -p:TreatWarningsAsErrors=false -p:ContinuousIntegrationBuild=false -r {runtimeIdentifier} -o \"{publishOutput}\" --nologo",
                 cancellationToken);
 
             Assert.That(publishResult.ExitCode, Is.Zero, $"NativeAOT publish failed:{Environment.NewLine}{publishResult.Output}");
@@ -92,7 +75,9 @@ public class TrimmedEndpointTests
             // The sample source must not rely on dynamic code: any IL2026/IL3050 at the sample's own call sites
             // or in the code generated into it would indicate an intercepted registration fell back to reflection
             // or keeps members annotated with RequiresUnreferencedCode.
-            var sampleAotWarnings = PublishWarnings.FindConsumerWarnings(publishResult.Output, Path.GetDirectoryName(sampleProject)!, "IL2026", "IL3050");
+            var sampleAotWarnings = PublishWarnings.FindConsumerWarnings(publishResult.Output, SampleDirectory, "IL2026", "IL3050");
+            var generatedWarnings = PublishWarnings.FindConsumerWarnings(publishResult.Output, Path.Combine(artifacts, "obj", "TrimmedEndpoint"), "IL2026", "IL3050");
+            Assert.That(generatedWarnings, Is.Empty);
             Assert.That(sampleAotWarnings, Is.Empty, "IL2026/IL3050 warnings were emitted for the sample source, including generated code. Interception of AddMessageType/AddHandler/AddSaga may have failed, or generated registrations keep members annotated with RequiresUnreferencedCode.");
 
             var executable = Path.Combine(publishOutput, OperatingSystem.IsWindows() ? "TrimmedEndpoint.exe" : "TrimmedEndpoint");
@@ -107,16 +92,26 @@ public class TrimmedEndpointTests
         }
         finally
         {
-            try
-            {
-                Directory.Delete(publishOutput, recursive: true);
-            }
-            catch
-            {
-                // best-effort cleanup
-            }
+            DeleteArtifacts(artifacts);
         }
     }
+
+    static void DeleteArtifacts(string artifacts)
+    {
+        try
+        {
+            Directory.Delete(artifacts, recursive: true);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            TestContext.Progress.WriteLine($"Failed to delete publish artifacts in {artifacts}: {ex.Message}");
+        }
+    }
+
+    static readonly string SampleDirectory = Path.GetFullPath(Path.Combine(
+        TestContext.CurrentContext.TestDirectory, "..", "..", "..", "..", "TrimmedEndpoint"));
+
+    static readonly string SampleProject = Path.Combine(SampleDirectory, "TrimmedEndpoint.csproj");
 
     static string? RuntimeIdentifierForCurrentPlatform()
     {
