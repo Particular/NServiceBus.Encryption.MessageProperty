@@ -4,6 +4,7 @@ namespace NServiceBus.Encryption.MessageProperty
     using System.Collections;
     using System.Collections.Concurrent;
     using System.Collections.Generic;
+    using System.Diagnostics.CodeAnalysis;
     using System.Reflection;
 
     class EncryptionInspector
@@ -138,23 +139,33 @@ namespace NServiceBus.Encryption.MessageProperty
             return cache.GetOrAdd(target.GetType().TypeHandle, typeHandle =>
             {
                 var messageType = Type.GetTypeFromHandle(typeHandle);
-                var members = new List<MemberInfo>();
-                foreach (var member in messageType.GetMembers(BindingFlags.Public | BindingFlags.Instance))
-                {
-                    var fieldInfo = member as FieldInfo;
-                    if (fieldInfo != null && !fieldInfo.IsInitOnly)
-                    {
-                        members.Add(fieldInfo);
-                    }
-
-                    var propInfo = member as PropertyInfo;
-                    if (propInfo != null && propInfo.CanWrite)
-                    {
-                        members.Add(propInfo);
-                    }
-                }
-                return members;
+                return GetFieldsAndPropertiesForType(messageType);
             });
+        }
+
+        static List<MemberInfo> GetFieldsAndPropertiesForType([DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors
+                                                        | DynamicallyAccessedMemberTypes.PublicMethods
+                                                        | DynamicallyAccessedMemberTypes.PublicFields
+                                                        | DynamicallyAccessedMemberTypes.PublicNestedTypes
+                                                        | DynamicallyAccessedMemberTypes.PublicProperties
+                                                        | DynamicallyAccessedMemberTypes.PublicEvents)] Type messageType)
+        {
+            var members = new List<MemberInfo>();
+            foreach (var member in messageType.GetMembers(BindingFlags.Public | BindingFlags.Instance))
+            {
+                var fieldInfo = member as FieldInfo;
+                if (fieldInfo != null && !fieldInfo.IsInitOnly)
+                {
+                    members.Add(fieldInfo);
+                }
+
+                var propInfo = member as PropertyInfo;
+                if (propInfo != null && propInfo.CanWrite)
+                {
+                    members.Add(propInfo);
+                }
+            }
+            return members;
         }
 
         IsEncryptedPropertyConvention encryptedPropertyConvention;

@@ -22,7 +22,7 @@ namespace NServiceBus.Encryption.MessageProperty
                 DecryptMember(target, member, context);
             }
 
-            context.UpdateMessageInstance(current);
+            context.UpdateMessageInstance(current, context.Message.MessageType);
 
             return next(context);
         }
