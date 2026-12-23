@@ -25,7 +25,7 @@
                     propertiesToRestore.Add((oldValue, target, member));
                 }
 
-                context.UpdateMessage(currentMessageToSend);
+                context.UpdateMessage(currentMessageToSend, context.Message.MessageType);
 
                 await next(context).ConfigureAwait(false);
             }
@@ -38,7 +38,7 @@
                         propertyToRestore.member.SetValue(propertyToRestore.target, propertyToRestore.unencryptedValue);
                     }
 
-                    context.UpdateMessage(currentMessageToSend);
+                    context.UpdateMessage(currentMessageToSend, context.Message.MessageType);
                 }
             }
         }
